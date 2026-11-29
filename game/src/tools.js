@@ -1,5 +1,6 @@
-// Tumbleworks — tools: placing parts, grabbing bodies, erasing, and the
-// chaos events (wrecking ball, quake, wind, gravity flip, bomb).
+// Tumbleworks — tools: placing parts, grabbing bodies, erasing, driving the
+// newest cart, and the chaos events (wrecking ball, quake, wind, gravity
+// flip, bomb).
 //
 // Placement uses the same factories the staged screenshots use, so a shot is
 // a real game. Dragging works through a Matter MouseConstraint that is only
@@ -7,10 +8,13 @@
 // the part instead of shoving a body. The grabbed body is tracked (so the
 // renderer can highlight it and draw its tether), and detaching the grab
 // releases the constraint's body so it never snaps back on the next grab.
-// Hold Shift while drawing a beam to snap it to the 15° grid.
+// Hold Shift while drawing a beam to snap it to the 15° grid. The newest
+// cart answers to the drive keys: A/D or the arrow keys push its chassis
+// every fixed step, so a bridge can be crossed under power instead of by
+// a lucky launch.
 
-import { WORLD } from './config.js';
-import { dynamicBodies, explode } from './engine.js';
+import { DRIVE_FORCE, DRIVE_MAX_SPEED, WORLD } from './config.js';
+import { dynamicBodies, explode, notePlaced } from './engine.js';
 import {
   makeBeam, makeSnappedBeam, makeBox, makeBall, makeWheel, makeTriangle, makePin, makeCart,
   makeWreckingBall,
@@ -24,7 +28,7 @@ export class ToolController {
   constructor(state, canvas, hooks) {
     this.state = state;
     this.canvas = canvas;
-    this.hooks = hooks; // { onPlace(), onEvent(name), onBomb(x, y) }
+    this.hooks = hooks; // { onPlace(), onEvent(name), onBomb(x, y), onSnap() }
     this.tool = 'grab';
     this.material = 'wood';
     this.angle = 0;
@@ -32,6 +36,8 @@ export class ToolController {
     this.dragSnapped = false;
     this.ghost = null;
     this.grabbed = null;
+    this.driven = null; // the newest cart: { chassis, wheels }
+    this.drive = 0; // -1 left, 0 coast, 1 right; set by the key handler
     this.mouse = Mouse.create(canvas);
     // The canvas is drawn at its own pixel size, so the mouse maps 1:1.
     // (Setting pixelRatio to the device ratio is the classic trap: the
@@ -56,6 +62,11 @@ export class ToolController {
 
   setMaterial(name) {
     this.material = name;
+  }
+
+  /** Point the drive at a cart built outside placePart (staged shots). */
+  setDriven(cart) {
+    this.driven = cart ? { chassis: cart.chassis, wheels: cart.wheels } : null;
   }
 
   attachGrab() {
@@ -140,7 +151,9 @@ export class ToolController {
           ? makeSnappedBeam(this.dragStart.x, this.dragStart.y, pos.x, pos.y, this.material)
           : makeBeam(this.dragStart.x, this.dragStart.y, pos.x, pos.y, this.material);
         Composite.add(this.state.world, beam);
+        notePlaced(this.state);
         this.hooks.onPlace(beam);
+        if (this.dragSnapped) this.hooks.onSnap();
       }
     }
     this.dragStart = null;
@@ -161,12 +174,15 @@ export class ToolController {
       const cart = makeCart(x, y - 30, this.material);
       Composite.add(world, cart.bodies);
       Composite.add(world, cart.constraints);
+      this.driven = { chassis: cart.chassis, wheels: cart.wheels };
+      notePlaced(this.state);
       this.hooks.onPlace(cart.bodies[0]);
       return;
     }
     if (!body) return;
     if (this.angle !== 0) Body.setAngle(body, this.angle);
     Composite.add(world, body);
+    notePlaced(this.state);
     this.hooks.onPlace(body);
   }
 
@@ -187,6 +203,8 @@ export class ToolController {
       );
       if (best.label === 'cart' || best.label === 'cart-wheel') {
         for (const part of cart) Composite.remove(this.state.world, part);
+        // Every cart in the yard is gone, so there is nothing left to drive.
+        this.driven = null;
       } else {
         Composite.remove(this.state.world, best);
       }
@@ -222,9 +240,26 @@ export class ToolController {
     this.hooks.onEvent('flip');
   }
 
+  /** Push the driven cart's wheels while a drive key is held. The push
+   * goes to the wheels, not the chassis: a chassis push tips the cart
+   * over, a wheel push rolls it. Capped so the cart never runs away. */
+  applyDrive() {
+    if (!this.drive || !this.driven) return;
+    const { chassis, wheels } = this.driven;
+    if (!chassis || chassis.isStatic || !wheels) return;
+    if (chassis.velocity.x * this.drive >= DRIVE_MAX_SPEED) return;
+    for (const wheel of wheels) {
+      Body.applyForce(wheel, wheel.position, {
+        x: this.drive * DRIVE_FORCE * wheel.mass,
+        y: 0,
+      });
+    }
+  }
+
   /** Per-tick forces for the running events. Call once per fixed step. */
   applyFx(fx, now) {
     const { engine } = this.state;
+    this.applyDrive();
     if (fx.quakeUntil && now < fx.quakeUntil) {
       for (const body of dynamicBodies(this.state)) {
         Body.applyForce(body, body.position, {

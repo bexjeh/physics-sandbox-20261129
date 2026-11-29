@@ -1,8 +1,10 @@
-// Tumbleworks — challenges: seven goals checked live against the simulation.
+// Tumbleworks — challenges: eight goals checked live against the simulation.
 // Nothing here is scripted: each one reads body positions, angles and speeds
-// every tick, and fires once when its condition holds.
+// every tick, and fires once when its condition holds. The Juggler is the
+// loosest of them — it only asks that three of your parts be in the air at
+// once, so a handful of dropped balls and a bounce is enough.
 
-import { dynamicBodies } from './engine.js';
+import { dynamicBodies, isPlayerBody } from './engine.js';
 
 const TOWER_HEIGHT_Y = 240; // a part centre this high is 400px above the ground
 const TOWER_STILL_TICKS = 60;
@@ -12,17 +14,22 @@ const AIR_SPEED = 8;
 const CHAIN_WINDOW_TICKS = 60; // a bomb's blast counts for one second
 const CHAIN_MIN_FLYING = 4;
 const CHAIN_MIN_SPEED = 6;
+const JUGGLE_AIR_Y = 500; // below the ground line minus a margin
+const JUGGLE_MIN_SPEED = 1;
+const JUGGLE_MIN_PARTS = 3;
+const JUGGLE_HOLD_TICKS = 20;
 
 /** Fresh per-run challenge progress. */
 export function createChallengeState() {
   return {
     done: new Set(),
     towerStill: 0,
+    juggleHeld: 0,
   };
 }
 
 function playerBodies(state) {
-  return dynamicBodies(state).filter((b) => b.plugin && b.plugin.player);
+  return dynamicBodies(state).filter(isPlayerBody);
 }
 
 function cartBodies(state) {
@@ -108,6 +115,18 @@ export function checkChallenges(state, progress) {
     if (flying >= CHAIN_MIN_FLYING) {
       done.add('chain');
       newly.push('chain');
+    }
+  }
+
+  // Juggler: three of your parts in the air at once, held briefly.
+  if (!done.has('juggle')) {
+    const airborne = playerBodies(state).filter(
+      (b) => b.position.y < JUGGLE_AIR_Y && Math.hypot(b.velocity.x, b.velocity.y) > JUGGLE_MIN_SPEED,
+    ).length;
+    progress.juggleHeld = airborne >= JUGGLE_MIN_PARTS ? progress.juggleHeld + 1 : 0;
+    if (progress.juggleHeld >= JUGGLE_HOLD_TICKS) {
+      done.add('juggle');
+      newly.push('juggle');
     }
   }
 

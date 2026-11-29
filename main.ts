@@ -9,9 +9,9 @@
 // Before it copies anything it checks the entry is hand-in shaped, so a
 // broken entry fails here with a plain message instead of failing the
 // dossier build: game/index.html must exist, screenshots/ must hold 3 or 4
-// real renders, and no screenshot may be over 256 KiB. The runs stay
-// byte-identical: nothing here reads the clock or the environment beyond
-// MAKEFUN_OUTPUT_DIR.
+// real renders (PNG or JPEG), and no screenshot may be over 256 KiB. The
+// runs stay byte-identical: nothing here reads the clock or the environment
+// beyond MAKEFUN_OUTPUT_DIR.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,7 +34,9 @@ const shotDir = join(here, 'screenshots');
 if (!existsSync(shotDir)) {
   fail('screenshots/ is missing — the entry needs 3 or 4 real renders.');
 }
-const shots = readdirSync(shotDir).filter((f) => /\.png$/i.test(f)).sort();
+// PNG or JPEG both count: the gate accepts either, so a JPEG render must
+// not slip past this check uncounted.
+const shots = readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)).sort();
 if (shots.length < 3 || shots.length > 4) {
   fail(`screenshots/ holds ${shots.length} renders — the entry needs 3 or 4.`);
 }

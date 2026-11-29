@@ -1,6 +1,9 @@
 // Tumbleworks — sound effects: WebAudio oscillators and filtered noise, no
 // audio files. The context starts on the first user gesture (the browser's
-// autoplay rule), so staged screenshots stay silent by design.
+// autoplay rule), so staged screenshots stay silent by design. Every effect
+// is one small voice: a blip for clicks, a thud that follows impact
+// strength, a chime for a finished challenge, a whoosh for the wind, a boom
+// for the bomb, and a bright snap when a beam locks to the 15° grid.
 
 export class Sfx {
   constructor() {
@@ -66,6 +69,11 @@ export class Sfx {
   /** A soft wooden pop when a part lands in the yard. */
   pop() {
     this.blip(340, 0.09, 0.16, 'triangle');
+  }
+
+  /** A bright tick when a beam snaps to the 15° grid. */
+  snap() {
+    this.blip(1180, 0.05, 0.1, 'sine');
   }
 
   /** Two-note chime when a challenge completes. */

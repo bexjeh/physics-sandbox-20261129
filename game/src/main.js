@@ -4,7 +4,8 @@
 // top as DOM, so every screenshot shows the game, its toolbar and its score.
 // ?shot=cover|flight|bridge|goal stages one deterministic scene instead of
 // starting the live loop, for the screenshots. Space pauses the simulation;
-// the debug handle window.__tw lets a headless playtest read the world.
+// A/D or the arrow keys drive the newest cart while held. The debug handle
+// window.__tw lets a headless playtest read the world.
 
 import { CHALLENGES, EVENT_TOOLS, MATERIALS, PART_TOOLS, WORLD } from './config.js';
 import { createWorld, stepWorld, clearPlayerBodies, STEP } from './engine.js';
@@ -24,11 +25,14 @@ canvas.width = WORLD.width;
 canvas.height = WORLD.height;
 
 const scoreEl = document.getElementById('score');
+const partsEl = document.getElementById('parts-count');
 const starsEl = document.getElementById('stars');
 const toastsEl = document.getElementById('toasts');
 const challengeListEl = document.getElementById('challenge-list');
 
 const sfx = new Sfx();
+// Keys held down right now, by code: the drive reads this every step.
+const keysDown = new Set();
 
 function freshFx() {
   return { shake: 0, windUntil: 0, flipUntil: 0, quakeUntil: 0, wreck: null, bombAt: null };
@@ -54,8 +58,10 @@ const game = {
         } else {
           sfx.click();
         }
+        this.updateHud();
       },
       onEvent: () => sfx.click(),
+      onSnap: () => sfx.snap(),
       onBomb: (x, y) => {
         detonate(this.state, this.fx, x, y);
         sfx.boom();
@@ -81,6 +87,7 @@ const game = {
       particles: this.particles,
       ghost: this.tools.ghost,
       grabbed: this.tools.grabbed,
+      driven: this.tools.driven,
       mouse: this.tools.mouse ? { x: this.tools.mouse.position.x, y: this.tools.mouse.position.y } : null,
       fx: this.fx,
       time,
@@ -90,6 +97,7 @@ const game = {
 
   updateHud() {
     scoreEl.textContent = `Score ${this.score}`;
+    partsEl.textContent = `Parts ${this.state.placed}`;
     const done = this.progress.done.size;
     starsEl.textContent = '★'.repeat(done) + '☆'.repeat(CHALLENGES.length - done);
     for (const row of challengeListEl.children) {
@@ -111,6 +119,15 @@ const game = {
     this.paused = !this.paused;
     document.getElementById('btn-pause').textContent = this.paused ? '▶ Resume' : '⏸ Pause';
     return this.paused;
+  },
+
+  /** -1, 0 or 1 from the drive keys held down right now. */
+  driveDirection() {
+    const left = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
+    const right = keysDown.has('KeyD') || keysDown.has('ArrowRight');
+    if (left && !right) return -1;
+    if (right && !left) return 1;
+    return 0;
   },
 };
 
@@ -180,6 +197,8 @@ function buildToolbar() {
   };
   document.getElementById('btn-clear').onclick = () => {
     clearPlayerBodies(game.state);
+    game.tools.driven = null;
+    game.updateHud();
     game.toast('Player parts cleared');
   };
 }
@@ -217,6 +236,13 @@ function buildChallengeList() {
   }
 }
 
+function clearYard() {
+  clearPlayerBodies(game.state);
+  game.tools.driven = null;
+  game.updateHud();
+  game.toast('Player parts cleared');
+}
+
 function bindInput() {
   canvas.addEventListener('pointerdown', (e) => {
     sfx.ensure();
@@ -226,6 +252,7 @@ function bindInput() {
   canvas.addEventListener('pointerup', (e) => game.tools.onPointerUp(e));
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => {
+    keysDown.add(e.code);
     if (e.key === 'r' || e.key === 'R') game.tools.rotateGhost();
     else if (e.key === 'g' || e.key === 'G') selectTool('grab', document.querySelector('#parts .tool'));
     else if (e.key === 'e' || e.key === 'E') selectTool('erase', document.querySelectorAll('#parts .tool')[PART_TOOLS.length + 1]);
@@ -234,6 +261,7 @@ function bindInput() {
     else if (e.key === 'w' || e.key === 'W') fireEvent('wind');
     else if (e.key === 'f' || e.key === 'F') fireEvent('flip');
     else if (e.key === 'v' || e.key === 'V') fireEvent('wreck');
+    else if (e.key === 'c' || e.key === 'C') clearYard();
     else if (e.key === 'm' || e.key === 'M') document.getElementById('btn-sound').click();
     else if (e.key === ' ' || e.key === 'p' || e.key === 'P') {
       e.preventDefault();
@@ -243,6 +271,8 @@ function bindInput() {
       if (tool) selectTool(tool.id, document.querySelectorAll('#parts .tool')[Number(e.key)]);
     }
   });
+  window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+  window.addEventListener('blur', () => keysDown.clear());
 }
 
 let lastNow = 0;
@@ -261,6 +291,7 @@ function loop(now) {
   accumulator += dt;
   let steps = 0;
   while (accumulator >= STEP && steps < 4) {
+    game.tools.drive = game.driveDirection();
     game.tools.applyFx(game.fx, now);
     stepWorld(game.state);
     const newly = checkChallenges(game.state, game.progress);

@@ -5,13 +5,20 @@
 // and every random draw through Matter.Common.random() under a seed set here,
 // so the same seed and the same drops always land on the same coordinates.
 // The yard is fenced by three invisible walls (left, right, ceiling) plus the
-// ground, so no body can ever be flung out of the world and lost.
+// ground, so no body can ever be flung out of the world and lost. The state
+// also counts the parts the player has placed, so the HUD can show the size
+// of the construction as it grows.
 
 import { MATERIALS, WORLD } from './config.js';
 
 const { Engine, Bodies, Body, Composite, Events } = window.Matter;
 
 export const STEP = WORLD.stepMs;
+
+/** True when a body is one the player placed (not starter-yard furniture). */
+export function isPlayerBody(body) {
+  return Boolean(body.plugin && body.plugin.player);
+}
 
 /** Build a fresh engine and the starter yard for `seed`. */
 export function createWorld(seed) {
@@ -30,9 +37,8 @@ export function createWorld(seed) {
   statics.ground = Bodies.rectangle(WORLD.width / 2, WORLD.groundTop + 40, WORLD.width, 80, {
     isStatic: true, friction: 0.9, label: 'ground', render: { material: 'grass' },
   });
-  // Invisible fence: nothing leaves the yard sideways or out the top.
-  // The walls sit just outside the visible frame and are never drawn.
-  // They are 400px thick: a fast body that penetrates a thin wall can be
+  // Invisible fence: nothing leaves the yard sideways or out the top. The
+  // walls are 400px thick: a fast body that penetrates a thin wall can be
   // pushed out the far side by the solver, but nothing in this game moves
   // fast enough to cross 400px in one step.
   statics.wallLeft = Bodies.rectangle(WORLD.wallLeft - 200, WORLD.height / 2, 400, WORLD.height + 800, {
@@ -100,6 +106,7 @@ export function createWorld(seed) {
     impacts: [],
     tick: 0,
     bombTick: -1,
+    placed: 0,
   };
 
   // Collision notes: hard hits become particles and thuds; a ball crossing
@@ -138,21 +145,27 @@ export function dynamicBodies(state) {
   return Composite.allBodies(state.world).filter((b) => !b.isStatic);
 }
 
+/** Count a player-placed part (a cart counts once, for its chassis). */
+export function notePlaced(state) {
+  state.placed += 1;
+}
+
 /** Remove every player-placed body and constraint, keeping the starter yard. */
 export function clearPlayerBodies(state) {
-  const keep = new Set();
   const { statics } = state;
-  keep.add(statics.ground);
-  keep.add(statics.wallLeft);
-  keep.add(statics.wallRight);
-  keep.add(statics.ceiling);
-  keep.add(statics.ledgeLeft);
-  keep.add(statics.ledgeRight);
-  keep.add(statics.ramp);
-  keep.add(statics.goal);
-  for (const b of statics.castle) keep.add(b);
-  keep.add(statics.flag);
-  for (const b of statics.dominoes) keep.add(b);
+  const keep = new Set([
+    statics.ground,
+    statics.wallLeft,
+    statics.wallRight,
+    statics.ceiling,
+    statics.ledgeLeft,
+    statics.ledgeRight,
+    statics.ramp,
+    statics.goal,
+    ...statics.castle,
+    statics.flag,
+    ...statics.dominoes,
+  ]);
   for (const body of Composite.allBodies(state.world)) {
     if (!keep.has(body) && !body.isStatic) Composite.remove(state.world, body);
   }
@@ -165,6 +178,7 @@ export function clearPlayerBodies(state) {
   }
   state.ballInGoal = false;
   state.bombTick = -1;
+  state.placed = 0;
 }
 
 /** A body's material name, from its render record. */

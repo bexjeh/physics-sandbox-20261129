@@ -18,6 +18,7 @@
   #hud h1 { font-size: 22px; letter-spacing: 1px; color: #ffd94d; }
   #hud p { font-size: 12px; opacity: 0.8; }
   #score { font-size: 18px; font-weight: 700; color: #fff; }
+  #parts-count { font-size: 14px; font-weight: 700; color: #9fd8e8; }
   #stars { font-size: 18px; color: #ffd94d; letter-spacing: 2px; }
   #sysbtns { top: 12px; right: 12px; display: flex; gap: 8px; padding: 8px; }
   #sysbtns button, .tool, .mat, .event { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #f4efe6; padding: 6px 10px; }
@@ -54,7 +55,8 @@
     <h1>TUMBLEWORKS</h1>
     <p>Build it. Break it. Beat the challenges.</p>
     <span id="score">Score 0</span>
-    <span id="stars">☆☆☆☆☆☆☆</span>
+    <span id="parts-count">Parts 0</span>
+    <span id="stars">☆☆☆☆☆☆☆☆</span>
   </div>
 
   <div id="sysbtns" class="panel">
@@ -70,7 +72,7 @@
 
   <div id="toolbar">
     <div class="row" id="parts"><span class="label">Parts</span></div>
-    <div class="row"><span class="label">Material</span><span id="materials" style="display: contents;"></span><span class="label" style="margin-left: 14px;">Chaos</span><span id="events" style="display: contents;"></span><span class="hint">Drag to place beams (Shift snaps to 15°) · R rotates · 1–7 pick a part · G grab · E erase · B bomb · Space pause</span></div>
+    <div class="row"><span class="label">Material</span><span id="materials" style="display: contents;"></span><span class="label" style="margin-left: 14px;">Chaos</span><span id="events" style="display: contents;"></span><span class="hint">Drag to place beams (Shift snaps to 15°) · R rotates · 1–7 pick a part · G grab · E erase · A/D drive the cart · C clear · B bomb · Space pause</span></div>
   </div>
 
   <div id="toasts"></div>

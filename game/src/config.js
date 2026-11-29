@@ -4,6 +4,8 @@
 // live against the simulation, never scripted. The yard is fenced by
 // invisible walls (left, right, ceiling) so a hard fling never loses a part
 // off the edge of the world — the ground already catches everything below.
+// The newest cart answers to A/D or the arrow keys: driving it across the
+// gap beats rolling it, and the drive is what the Bridge challenge rewards.
 
 export const WORLD = {
   width: 1280,
@@ -17,7 +19,18 @@ export const WORLD = {
   ceiling: -80,
 };
 
-// Density is mass per square pixel; friction is grip, restitution is bounce.
+// One completed challenge is worth this many points, every challenge alike.
+export const CHALLENGE_POINTS = 100;
+
+// How hard the drive pushes: a horizontal force per unit of wheel mass,
+// applied to each wheel every fixed step while a drive key is held, and only
+// while the cart is slower than the cap below. Pushing the wheels (not the
+// chassis) keeps the cart upright: measured headlessly, a cart driven this
+// way crosses the yard in about three seconds and stops against the castle
+// still level, while pushing the chassis flips it over.
+export const DRIVE_FORCE = 0.002;
+export const DRIVE_MAX_SPEED = 6;
+
 export const MATERIALS = {
   wood: {
     label: 'Wood', color: '#b5773a', dark: '#8a5424', light: '#d99a55',
@@ -43,7 +56,7 @@ export const PART_TOOLS = [
   { id: 'ball', label: 'Ball', kind: 'ball', hint: 'Click to drop a ball' },
   { id: 'wheel', label: 'Wheel', kind: 'wheel', hint: 'Click to drop a wheel' },
   { id: 'triangle', label: 'Wedge', kind: 'triangle', hint: 'Click to drop a wedge' },
-  { id: 'cart', label: 'Cart', kind: 'cart', hint: 'Click to drop a little cart' },
+  { id: 'cart', label: 'Cart', kind: 'cart', hint: 'Click to drop a little cart — drive it with A/D' },
   { id: 'pin', label: 'Pin', kind: 'pin', hint: 'Click to anchor a static block' },
 ];
 
@@ -56,13 +69,14 @@ export const EVENT_TOOLS = [
 ];
 
 export const CHALLENGES = [
-  { id: 'tower', title: 'High Rise', hint: 'Stack parts 400px high and hold them still', points: 100 },
-  { id: 'bridge', title: 'Bridge the Gap', hint: 'Get a cart from the left ledge to the right one', points: 100 },
-  { id: 'bullseye', title: 'Bullseye', hint: 'Drop a ball through the glowing ring', points: 100 },
-  { id: 'domino', title: 'Domino Run', hint: 'Topple all five dominoes', points: 100 },
-  { id: 'air', title: 'Big Air', hint: 'Launch a cart high and fast through the air', points: 100 },
-  { id: 'demolition', title: 'Demolition', hint: 'Knock the castle flag down', points: 100 },
-  { id: 'chain', title: 'Chain Reaction', hint: 'One bomb sends four or more bodies flying', points: 100 },
+  { id: 'tower', title: 'High Rise', hint: 'Stack parts 400px high and hold them still', points: CHALLENGE_POINTS },
+  { id: 'bridge', title: 'Bridge the Gap', hint: 'Get a cart from the left ledge to the right one', points: CHALLENGE_POINTS },
+  { id: 'bullseye', title: 'Bullseye', hint: 'Drop a ball through the glowing ring', points: CHALLENGE_POINTS },
+  { id: 'domino', title: 'Domino Run', hint: 'Topple all five dominoes', points: CHALLENGE_POINTS },
+  { id: 'air', title: 'Big Air', hint: 'Launch a cart high and fast through the air', points: CHALLENGE_POINTS },
+  { id: 'demolition', title: 'Demolition', hint: 'Knock the castle flag down', points: CHALLENGE_POINTS },
+  { id: 'chain', title: 'Chain Reaction', hint: 'One bomb sends four or more bodies flying', points: CHALLENGE_POINTS },
+  { id: 'juggle', title: 'Juggler', hint: 'Keep three of your parts in the air at once', points: CHALLENGE_POINTS },
 ];
 
 // Beams snap to this angle step while Shift is held.

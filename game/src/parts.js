@@ -2,7 +2,9 @@
 // composite for the cart) with a material that sets its weight, grip and
 // bounce. Player-placed parts carry plugin.player so the challenges can tell
 // them apart from the starter yard. Beams snap to 15° steps while Shift is
-// held, so straight bridges and towers are one drag away.
+// held, so straight bridges and towers are one drag away. A cart also hands
+// back its chassis and wheels by name, because the drive pushes the chassis
+// and the renderer points at the cart the player is driving.
 
 import { BEAM_SNAP_DEGREES } from './config.js';
 import { materialProps } from './engine.js';
@@ -90,8 +92,10 @@ export function makePin(x, y) {
 
 /**
  * A little cart: a chassis on two wheels, held by stiff axle constraints.
- * Returns { bodies, constraints } to add to the world. The wheels carry a
- * touch of air friction so the cart rolls straight instead of wobbling.
+ * Returns the bodies and constraints to add to the world, plus the chassis
+ * and wheels by name. The wheels carry a touch of air friction so the cart
+ * rolls straight instead of wobbling, and the axles are rigid (stiffness 1)
+ * so a launch does not stall the cart halfway across a bridge.
  */
 export function makeCart(x, y, material) {
   const chassis = Bodies.rectangle(x, y, 96, 26, props(material, { frictionAir: 0.008 }));
@@ -114,7 +118,12 @@ export function makeCart(x, y, material) {
     bodyB: wheelR, pointB: { x: 0, y: 0 },
     stiffness: 1, length: 0,
   });
-  return { bodies: [chassis, wheelL, wheelR], constraints: [axleL, axleR] };
+  return {
+    bodies: [chassis, wheelL, wheelR],
+    constraints: [axleL, axleR],
+    chassis,
+    wheels: [wheelL, wheelR],
+  };
 }
 
 /**

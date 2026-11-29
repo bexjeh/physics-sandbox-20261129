@@ -2,6 +2,9 @@
 // game/ at http://localhost:8080 so the game opens in a desktop browser with
 // no network request. Not part of the graded entry. PORT overrides the port;
 // responses carry no-cache headers so a re-shoot never serves a stale game.
+// HEAD answers with the same headers and no body, so a probe can check a
+// file exists without downloading it.
+
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
@@ -28,10 +31,16 @@ const server = createServer((req, res) => {
     res.end('not found');
     return;
   }
-  res.writeHead(200, {
+  const headers = {
     'content-type': types[extname(file)] ?? 'application/octet-stream',
+    'content-length': String(statSync(file).size),
     'cache-control': 'no-store',
-  });
+  };
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
   res.end(readFileSync(file));
 });
 

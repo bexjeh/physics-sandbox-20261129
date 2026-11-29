@@ -1,9 +1,11 @@
 // Tumbleworks — the renderer: one Canvas 2D pass that paints the yard, the
-// bodies with material textures, particles, the ghost preview and the goal
-// ring. No image assets: every texture is drawn from the material's colours.
-// The grabbed body gets a dashed highlight and a tether to the mouse, so a
-// drag always reads as a drag; invisible fence walls ('none' material) are
-// never drawn.
+// bodies with material textures, particles, the ghost preview, the goal
+// ring, the wind streaks and the drive arrow. No image assets: every texture
+// is drawn from the material's colours. The grabbed body gets a dashed
+// highlight and a tether to the mouse, so a drag always reads as a drag;
+// invisible fence walls ('none' material) are never drawn. The cart the
+// player is driving wears a small amber chevron, so the drive is visible
+// even in a still frame.
 
 import { MATERIALS, PALETTE, WORLD } from './config.js';
 import { dynamicBodies } from './engine.js';
@@ -329,9 +331,45 @@ function drawGrabbed(ctx, grabbed, mouse) {
   ctx.restore();
 }
 
+/** Amber chevron over the cart the drive keys steer. */
+function drawDriven(ctx, driven, time) {
+  if (!driven || !driven.chassis) return;
+  const { x, y } = driven.chassis.position;
+  const bob = Math.sin(time / 240) * 2;
+  ctx.save();
+  ctx.fillStyle = '#ffd94d';
+  ctx.strokeStyle = '#8a6d1f';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 44 + bob);
+  ctx.lineTo(x + 12, y - 30 + bob);
+  ctx.lineTo(x, y - 34 + bob);
+  ctx.lineTo(x - 12, y - 30 + bob);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Fast diagonal streaks while the wind gust is blowing. */
+function drawWind(ctx, time) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i += 1) {
+    const y = 90 + i * 62;
+    const x = ((i * 211 + time * 0.55) % 1500) - 120;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 64, y + 10);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** One full frame. `view` carries the canvas context, particles, ghost, fx and time. */
 export function drawFrame(ctx, state, view) {
-  const { particles, ghost, fx, time, grabbed, mouse, paused } = view;
+  const { particles, ghost, fx, time, grabbed, mouse, paused, driven } = view;
   ctx.save();
   if (fx.shake > 0.3) {
     ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
@@ -391,9 +429,11 @@ export function drawFrame(ctx, state, view) {
     ctx.stroke();
   }
   drawGoal(ctx, state, time);
+  if (fx.windUntil && time < fx.windUntil) drawWind(ctx, time);
   particles.draw(ctx);
   drawGhost(ctx, ghost);
   drawGrabbed(ctx, grabbed, mouse);
+  drawDriven(ctx, driven, time);
   ctx.restore();
 
   // Event banners: wind and flipped gravity read from the frame itself.

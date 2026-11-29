@@ -1,6 +1,8 @@
 // Tumbleworks — staged screenshot scenes. Each scene plays the real rules
 // forward from a fresh seeded world, so the frame is what a short game
-// really looks like and the same seed always gives the same frame.
+// really looks like and the same seed always gives the same frame. The carts
+// in the flight and bridge scenes are marked as the driven cart, so the
+// amber chevron shows in the frame and the drive reads at a glance.
 
 import { stepWorld } from './engine.js';
 import { makeBeam, makeBox, makeBall, makeCart, makeWheel } from './parts.js';
@@ -50,6 +52,7 @@ export function stageShot(name, game) {
     // rubber ball bouncing beside it and a glass box tumbling below.
     const cart = addCart(game, 200, 380, 'wood', 11, -8);
     Body.setAngularVelocity(cart.bodies[0], 0.12);
+    game.tools.setDriven(cart);
     addBody(game, makeBall(820, 240, 24, 'rubber'));
     addBody(game, makeBox(980, 180, 46, 'glass'));
     step(game, 40);
@@ -61,15 +64,17 @@ export function stageShot(name, game) {
     // on wheel friction, and the challenge is a cart that makes it across.
     addBody(game, makeBeam(468, 402, 812, 402, 'wood'));
     addBody(game, makeBeam(472, 430, 808, 430, 'steel'));
-    addCart(game, 330, 370, 'steel', 12, 0);
+    const cart = addCart(game, 330, 370, 'steel', 12, 0);
+    game.tools.setDriven(cart);
     addBody(game, makeBall(700, 300, 24, 'rubber'));
     addBody(game, makeBox(980, 370, 46, 'glass'));
     step(game, 205);
     return;
   }
   if (name === 'goal') {
-    // A ball drops toward the glowing ring while the dominoes topple.
+    // Two balls drop toward the glowing ring while the dominoes topple.
     addBody(game, makeBall(1060, 150, 24, 'rubber'));
+    addBody(game, makeBall(960, 120, 24, 'glass'));
     addBody(game, makeBox(900, 500, 46, 'wood'));
     addBody(game, makeBox(900, 454, 46, 'steel'));
     addBody(game, makeWheel(760, 510, 26, 'rubber'));
