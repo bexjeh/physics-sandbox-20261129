@@ -1,0 +1,85 @@
+// Tumbleworks — staged screenshot scenes. Each scene plays the real rules
+// forward from a fresh seeded world, so the frame is what a short game
+// really looks like and the same seed always gives the same frame.
+
+import { stepWorld } from './engine.js';
+import { makeBeam, makeBox, makeBall, makeCart, makeWheel } from './parts.js';
+
+const { Body, Composite } = window.Matter;
+const GROUND = 540;
+
+function addBody(game, body) {
+  Composite.add(game.state.world, body);
+  return body;
+}
+
+function step(game, n) {
+  for (let i = 0; i < n; i += 1) stepWorld(game.state);
+}
+
+/** A tower of alternating boxes and beams, ready to be knocked down. */
+function buildTower(game, cx) {
+  for (let row = 0; row < 6; row += 1) {
+    const y = GROUND - 23 - row * 46;
+    const off = row % 2 === 0 ? -10 : 10;
+    addBody(game, makeBox(cx - 24 + off, y, 46, 'wood'));
+    addBody(game, makeBox(cx + 24 + off, y, 46, 'wood'));
+    if (row === 2 || row === 4) {
+      addBody(game, makeBeam(cx - 60, y - 30, cx + 60, y - 30, 'steel'));
+    }
+  }
+  addBody(game, makeBeam(cx - 70, GROUND - 6 * 46 - 40, cx + 70, GROUND - 6 * 46 - 40, 'wood'));
+}
+
+/**
+ * Set the world to the named scene and step it forward. `game` is the live
+ * game object from main.js: { state, tools, fx, reset, step }.
+ */
+export function stageShot(name, game) {
+  game.reset(7);
+  if (name === 'flight') {
+    // A cart launches off the ramp and hangs in the air over the gap.
+    const cart = makeCart(200, 380, 'wood');
+    Composite.add(game.state.world, cart.bodies);
+    Composite.add(game.state.world, cart.constraints);
+    Body.setVelocity(cart.bodies[0], { x: 11, y: -8 });
+    Body.setAngularVelocity(cart.bodies[0], 0.12);
+    addBody(game, makeBall(820, 240, 24, 'rubber'));
+    step(game, 40);
+    return;
+  }
+  if (name === 'bridge') {
+    // Two beams span the gap; a cart rolls across while a ball drops in.
+    addBody(game, makeBeam(468, 402, 812, 402, 'wood'));
+    addBody(game, makeBeam(472, 430, 808, 430, 'steel'));
+    const cart = makeCart(330, 370, 'steel');
+    Composite.add(game.state.world, cart.bodies);
+    Composite.add(game.state.world, cart.constraints);
+    Body.setVelocity(cart.bodies[0], { x: 7, y: 0 });
+    addBody(game, makeBall(700, 300, 24, 'rubber'));
+    addBody(game, makeBox(980, 370, 46, 'glass'));
+    step(game, 205);
+    return;
+  }
+  if (name === 'goal') {
+    // A ball drops toward the glowing ring while the dominoes topple.
+    addBody(game, makeBall(1060, 150, 24, 'rubber'));
+    addBody(game, makeBox(900, 500, 46, 'wood'));
+    addBody(game, makeBox(900, 454, 46, 'steel'));
+    addBody(game, makeWheel(760, 510, 26, 'rubber'));
+    const first = game.state.statics.dominoes[0];
+    Body.setAngle(first, 0.35);
+    Body.setVelocity(first, { x: 3, y: 0 });
+    step(game, 62);
+    return;
+  }
+  // cover: a tower mid-collapse under the wrecking ball.
+  buildTower(game, 640);
+  const cart = makeCart(300, 370, 'wood');
+  Composite.add(game.state.world, cart.bodies);
+  Composite.add(game.state.world, cart.constraints);
+  Body.setVelocity(cart.bodies[0], { x: 5, y: 0 });
+  addBody(game, makeBall(980, 180, 24, 'rubber'));
+  game.tools.wreckingBall(game.fx);
+  step(game, 108);
+}
