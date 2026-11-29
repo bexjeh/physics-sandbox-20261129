@@ -1,11 +1,19 @@
 // Tumbleworks — part factories. Every part is a Matter.js body (or a small
 // composite for the cart) with a material that sets its weight, grip and
 // bounce. Player-placed parts carry plugin.player so the challenges can tell
-// them apart from the starter yard.
+// them apart from the starter yard. Beams snap to 15° steps while Shift is
+// held, so straight bridges and towers are one drag away.
 
+import { BEAM_SNAP_DEGREES } from './config.js';
 import { materialProps } from './engine.js';
 
 const { Bodies, Body, Composite, Constraint } = window.Matter;
+
+/** Snap an angle in radians to the nearest BEAM_SNAP_DEGREES step. */
+export function snapAngle(angle) {
+  const step = (BEAM_SNAP_DEGREES * Math.PI) / 180;
+  return Math.round(angle / step) * step;
+}
 
 function tag(body, label, material) {
   body.label = label;
@@ -38,6 +46,16 @@ export function makeBeam(x1, y1, x2, y2, material) {
   return tag(beam, 'beam', material);
 }
 
+/** A beam whose angle is snapped to the 15° grid, keeping the drag length. */
+export function makeSnappedBeam(x1, y1, x2, y2, material) {
+  const len = Math.max(30, Math.min(420, Math.hypot(x2 - x1, y2 - y1)));
+  const angle = snapAngle(Math.atan2(y2 - y1, x2 - x1));
+  const cx = x1 + (Math.cos(angle) * len) / 2;
+  const cy = y1 + (Math.sin(angle) * len) / 2;
+  const beam = Bodies.rectangle(cx, cy, len, 18, props(material, { angle }));
+  return tag(beam, 'beam', material);
+}
+
 export function makeBox(x, y, size, material) {
   const box = Bodies.rectangle(x, y, size, size, props(material, {}));
   return tag(box, 'box', material);
@@ -50,7 +68,7 @@ export function makeBall(x, y, radius, material) {
 
 export function makeWheel(x, y, radius, material) {
   const wheel = Bodies.circle(x, y, radius, props(material, {
-    friction: 0.95, frictionStatic: 1.0, restitution: 0.3,
+    friction: 0.95, frictionStatic: 1.0, restitution: 0.3, frictionAir: 0.01,
   }));
   return tag(wheel, 'wheel', material);
 }
@@ -72,28 +90,29 @@ export function makePin(x, y) {
 
 /**
  * A little cart: a chassis on two wheels, held by stiff axle constraints.
- * Returns { bodies, constraints } to add to the world.
+ * Returns { bodies, constraints } to add to the world. The wheels carry a
+ * touch of air friction so the cart rolls straight instead of wobbling.
  */
 export function makeCart(x, y, material) {
-  const chassis = Bodies.rectangle(x, y, 96, 26, props(material, {}));
+  const chassis = Bodies.rectangle(x, y, 96, 26, props(material, { frictionAir: 0.008 }));
   tag(chassis, 'cart', material);
   const wheelL = Bodies.circle(x - 30, y + 18, 17, props('rubber', {
-    friction: 0.95, frictionStatic: 1.0, restitution: 0.3,
+    friction: 0.95, frictionStatic: 1.0, restitution: 0.3, frictionAir: 0.01,
   }));
   tag(wheelL, 'cart-wheel', 'rubber');
   const wheelR = Bodies.circle(x + 30, y + 18, 17, props('rubber', {
-    friction: 0.95, frictionStatic: 1.0, restitution: 0.3,
+    friction: 0.95, frictionStatic: 1.0, restitution: 0.3, frictionAir: 0.01,
   }));
   tag(wheelR, 'cart-wheel', 'rubber');
   const axleL = Constraint.create({
     bodyA: chassis, pointA: { x: -30, y: 10 },
     bodyB: wheelL, pointB: { x: 0, y: 0 },
-    stiffness: 0.9, length: 0,
+    stiffness: 1, length: 0,
   });
   const axleR = Constraint.create({
     bodyA: chassis, pointA: { x: 30, y: 10 },
     bodyB: wheelR, pointB: { x: 0, y: 0 },
-    stiffness: 0.9, length: 0,
+    stiffness: 1, length: 0,
   });
   return { bodies: [chassis, wheelL, wheelR], constraints: [axleL, axleR] };
 }

@@ -1,6 +1,9 @@
 // Tumbleworks — the renderer: one Canvas 2D pass that paints the yard, the
 // bodies with material textures, particles, the ghost preview and the goal
 // ring. No image assets: every texture is drawn from the material's colours.
+// The grabbed body gets a dashed highlight and a tether to the mouse, so a
+// drag always reads as a drag; invisible fence walls ('none' material) are
+// never drawn.
 
 import { MATERIALS, PALETTE, WORLD } from './config.js';
 import { dynamicBodies } from './engine.js';
@@ -128,6 +131,8 @@ function traceBody(ctx, body) {
 
 function drawMaterialBody(ctx, body) {
   const material = (body.render && body.render.material) || 'wood';
+  // Invisible fence walls: present in the physics, absent from the picture.
+  if (material === 'none') return;
   const mat = MATERIALS[material];
   traceBody(ctx, body);
   if (material === 'glass') {
@@ -252,50 +257,81 @@ function drawGhost(ctx, ghost) {
   if (!ghost) return;
   ctx.save();
   ctx.globalAlpha = 0.55;
-  ctx.translate(ghost.x ?? 0, ghost.y ?? 0);
-  ctx.rotate(ghost.angle || 0);
   ctx.fillStyle = '#7ec8f0';
   ctx.strokeStyle = '#2f7fb8';
   ctx.lineWidth = 2;
   if (ghost.kind === 'beam') {
+    // A beam preview is a rotated rectangle around the drag's midpoint.
     const dx = ghost.x2 - ghost.x1;
     const dy = ghost.y2 - ghost.y1;
     const len = Math.max(30, Math.hypot(dx, dy));
-    ctx.translate((ghost.x1 + ghost.x2) / 2 - (ghost.x ?? 0), (ghost.y1 + ghost.y2) / 2 - (ghost.y ?? 0));
-    ctx.rotate(Math.atan2(dy, dx));
+    const angle = ghost.snapped
+      ? Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12)
+      : Math.atan2(dy, dx);
+    ctx.translate((ghost.x1 + ghost.x2) / 2, (ghost.y1 + ghost.y2) / 2);
+    ctx.rotate(angle);
     ctx.fillRect(-len / 2, -9, len, 18);
     ctx.strokeRect(-len / 2, -9, len, 18);
-  } else if (ghost.kind === 'ball' || ghost.kind === 'wheel') {
+  } else {
+    ctx.translate(ghost.x ?? 0, ghost.y ?? 0);
+    ctx.rotate(ghost.angle || 0);
+    if (ghost.kind === 'ball' || ghost.kind === 'wheel') {
+      ctx.beginPath();
+      ctx.arc(0, 0, ghost.kind === 'ball' ? 24 : 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (ghost.kind === 'box' || ghost.kind === 'pin') {
+      ctx.fillRect(-23, -23, 46, 46);
+      ctx.strokeRect(-23, -23, 46, 46);
+    } else if (ghost.kind === 'triangle') {
+      ctx.beginPath();
+      ctx.moveTo(0, -28);
+      ctx.lineTo(26, 20);
+      ctx.lineTo(-26, 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (ghost.kind === 'cart') {
+      ctx.fillRect(-48, -13, 96, 26);
+      ctx.strokeRect(-48, -13, 96, 26);
+      ctx.beginPath();
+      ctx.arc(-30, 18, 17, 0, Math.PI * 2);
+      ctx.arc(30, 18, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Dashed highlight + tether line for the body the grab tool is holding. */
+function drawGrabbed(ctx, grabbed, mouse) {
+  if (!grabbed) return;
+  const { min, max } = grabbed.bounds;
+  ctx.save();
+  ctx.strokeStyle = '#ffd94d';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 5]);
+  ctx.strokeRect(min.x - 6, min.y - 6, max.x - min.x + 12, max.y - min.y + 12);
+  ctx.setLineDash([]);
+  if (mouse) {
+    ctx.strokeStyle = 'rgba(255, 217, 77, 0.7)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, ghost.kind === 'ball' ? 24 : 26, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(mouse.x, mouse.y);
+    ctx.lineTo(grabbed.position.x, grabbed.position.y);
     ctx.stroke();
-  } else if (ghost.kind === 'box' || ghost.kind === 'pin') {
-    ctx.fillRect(-23, -23, 46, 46);
-    ctx.strokeRect(-23, -23, 46, 46);
-  } else if (ghost.kind === 'triangle') {
+    ctx.fillStyle = '#ffd94d';
     ctx.beginPath();
-    ctx.moveTo(0, -28);
-    ctx.lineTo(26, 20);
-    ctx.lineTo(-26, 20);
-    ctx.closePath();
+    ctx.arc(mouse.x, mouse.y, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-  } else if (ghost.kind === 'cart') {
-    ctx.fillRect(-48, -13, 96, 26);
-    ctx.strokeRect(-48, -13, 96, 26);
-    ctx.beginPath();
-    ctx.arc(-30, 18, 17, 0, Math.PI * 2);
-    ctx.arc(30, 18, 17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
   }
   ctx.restore();
 }
 
 /** One full frame. `view` carries the canvas context, particles, ghost, fx and time. */
 export function drawFrame(ctx, state, view) {
-  const { particles, ghost, fx, time } = view;
+  const { particles, ghost, fx, time, grabbed, mouse, paused } = view;
   ctx.save();
   if (fx.shake > 0.3) {
     ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
@@ -336,7 +372,8 @@ export function drawFrame(ctx, state, view) {
   ctx.strokeStyle = '#3a3f45';
   ctx.lineWidth = 3;
   for (const c of Composite.allConstraints(state.world)) {
-    // The mouse constraint's endpoints are null until a drag starts.
+    // The mouse constraint's endpoints are null until a drag starts, and its
+    // own line would hide the grab highlight — never draw it.
     if (c.label === 'Mouse Constraint') continue;
     const a = c.bodyA
       ? { x: c.bodyA.position.x + (c.pointA?.x ?? 0), y: c.bodyA.position.y + (c.pointA?.y ?? 0) }
@@ -356,6 +393,7 @@ export function drawFrame(ctx, state, view) {
   drawGoal(ctx, state, time);
   particles.draw(ctx);
   drawGhost(ctx, ghost);
+  drawGrabbed(ctx, grabbed, mouse);
   ctx.restore();
 
   // Event banners: wind and flipped gravity read from the frame itself.
@@ -368,5 +406,12 @@ export function drawFrame(ctx, state, view) {
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.fillText('⬆ GRAVITY FLIPPED', 24, 96);
+  }
+  if (paused) {
+    ctx.fillStyle = 'rgba(20, 28, 38, 0.55)';
+    ctx.fillRect(0, 0, WORLD.width, 44);
+    ctx.fillStyle = '#ffd94d';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText('⏸ PAUSED — Space to resume', 24, 30);
   }
 }

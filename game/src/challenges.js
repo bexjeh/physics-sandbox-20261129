@@ -1,8 +1,7 @@
-// Tumbleworks — challenges: six goals checked live against the simulation.
+// Tumbleworks — challenges: seven goals checked live against the simulation.
 // Nothing here is scripted: each one reads body positions, angles and speeds
 // every tick, and fires once when its condition holds.
 
-import { WORLD } from './config.js';
 import { dynamicBodies } from './engine.js';
 
 const TOWER_HEIGHT_Y = 240; // a part centre this high is 400px above the ground
@@ -10,6 +9,9 @@ const TOWER_STILL_TICKS = 60;
 const BRIDGE_X = 790; // past the gap, on the right ledge
 const AIR_Y = 320;
 const AIR_SPEED = 8;
+const CHAIN_WINDOW_TICKS = 60; // a bomb's blast counts for one second
+const CHAIN_MIN_FLYING = 4;
+const CHAIN_MIN_SPEED = 6;
 
 /** Fresh per-run challenge progress. */
 export function createChallengeState() {
@@ -98,12 +100,20 @@ export function checkChallenges(state, progress) {
     }
   }
 
+  // Chain Reaction: one bomb sends four or more bodies flying at once.
+  if (!done.has('chain') && state.bombTick >= 0 && state.tick - state.bombTick <= CHAIN_WINDOW_TICKS) {
+    const flying = dynamicBodies(state).filter(
+      (b) => Math.hypot(b.velocity.x, b.velocity.y) > CHAIN_MIN_SPEED,
+    ).length;
+    if (flying >= CHAIN_MIN_FLYING) {
+      done.add('chain');
+      newly.push('chain');
+    }
+  }
+
   return newly;
 }
 
 export function scoreOf(progress) {
   return progress.done.size * 100;
 }
-
-// Keep the unused import honest for linters that flag it.
-void WORLD;

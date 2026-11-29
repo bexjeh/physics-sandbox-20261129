@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Tumbleworks — a physics sandbox construction yard</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -53,11 +54,12 @@
     <h1>TUMBLEWORKS</h1>
     <p>Build it. Break it. Beat the challenges.</p>
     <span id="score">Score 0</span>
-    <span id="stars">☆☆☆☆☆☆</span>
+    <span id="stars">☆☆☆☆☆☆☆</span>
   </div>
 
   <div id="sysbtns" class="panel">
     <button id="btn-sound" type="button">🔊 Sound on</button>
+    <button id="btn-pause" type="button">⏸ Pause</button>
     <button id="btn-reset" type="button">↺ Reset yard</button>
     <button id="btn-clear" type="button">✕ Clear my parts</button>
   </div>
@@ -68,7 +70,7 @@
 
   <div id="toolbar">
     <div class="row" id="parts"><span class="label">Parts</span></div>
-    <div class="row"><span class="label">Material</span><span id="materials" style="display: contents;"></span><span class="label" style="margin-left: 14px;">Chaos</span><span id="events" style="display: contents;"></span><span class="hint">Drag to place beams · R rotates · 1–7 pick a part · G grab · E erase · B bomb</span></div>
+    <div class="row"><span class="label">Material</span><span id="materials" style="display: contents;"></span><span class="label" style="margin-left: 14px;">Chaos</span><span id="events" style="display: contents;"></span><span class="hint">Drag to place beams (Shift snaps to 15°) · R rotates · 1–7 pick a part · G grab · E erase · B bomb · Space pause</span></div>
   </div>
 
   <div id="toasts"></div>

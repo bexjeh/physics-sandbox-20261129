@@ -1,7 +1,9 @@
 // Tumbleworks — configuration: world size, materials, tools and challenges.
 // Every number here is a design choice: materials differ in weight, grip and
 // bounce so the same shape behaves differently, and the challenges are checked
-// live against the simulation, never scripted.
+// live against the simulation, never scripted. The yard is fenced by
+// invisible walls (left, right, ceiling) so a hard fling never loses a part
+// off the edge of the world — the ground already catches everything below.
 
 export const WORLD = {
   width: 1280,
@@ -9,6 +11,10 @@ export const WORLD = {
   groundTop: 540,
   gravity: 1,
   stepMs: 1000 / 60,
+  // Invisible fence: x from -80 to 1360, ceiling at y = -80.
+  wallLeft: -80,
+  wallRight: 1360,
+  ceiling: -80,
 };
 
 // Density is mass per square pixel; friction is grip, restitution is bounce.
@@ -32,7 +38,7 @@ export const MATERIALS = {
 };
 
 export const PART_TOOLS = [
-  { id: 'beam', label: 'Beam', kind: 'beam', hint: 'Drag to draw a plank' },
+  { id: 'beam', label: 'Beam', kind: 'beam', hint: 'Drag to draw a plank (hold Shift to snap to 15°)' },
   { id: 'box', label: 'Box', kind: 'box', hint: 'Click to drop a box' },
   { id: 'ball', label: 'Ball', kind: 'ball', hint: 'Click to drop a ball' },
   { id: 'wheel', label: 'Wheel', kind: 'wheel', hint: 'Click to drop a wheel' },
@@ -56,7 +62,11 @@ export const CHALLENGES = [
   { id: 'domino', title: 'Domino Run', hint: 'Topple all five dominoes', points: 100 },
   { id: 'air', title: 'Big Air', hint: 'Launch a cart high and fast through the air', points: 100 },
   { id: 'demolition', title: 'Demolition', hint: 'Knock the castle flag down', points: 100 },
+  { id: 'chain', title: 'Chain Reaction', hint: 'One bomb sends four or more bodies flying', points: 100 },
 ];
+
+// Beams snap to this angle step while Shift is held.
+export const BEAM_SNAP_DEGREES = 15;
 
 export const PALETTE = {
   skyTop: '#ffe9b8',

@@ -3,7 +3,8 @@
 // The game fills the window; the toolbar, challenge card and score float on
 // top as DOM, so every screenshot shows the game, its toolbar and its score.
 // ?shot=cover|flight|bridge|goal stages one deterministic scene instead of
-// starting the live loop, for the screenshots.
+// starting the live loop, for the screenshots. Space pauses the simulation;
+// the debug handle window.__tw lets a headless playtest read the world.
 
 import { CHALLENGES, EVENT_TOOLS, MATERIALS, PART_TOOLS, WORLD } from './config.js';
 import { createWorld, stepWorld, clearPlayerBodies, STEP } from './engine.js';
@@ -40,14 +41,19 @@ const game = {
   particles: new Particles(),
   progress: createChallengeState(),
   score: 0,
+  paused: false,
   shotMode: Boolean(shotName),
 
   reset(nextSeed) {
     this.state = createWorld(nextSeed);
     this.tools = new ToolController(this.state, canvas, {
       onPlace: (body) => {
-        sfx.click();
-        if (body) this.particles.burst(body.position.x, body.position.y, 6, '#ffffff', 60);
+        if (body) {
+          sfx.pop();
+          this.particles.burst(body.position.x, body.position.y, 6, '#ffffff', 60);
+        } else {
+          sfx.click();
+        }
       },
       onEvent: () => sfx.click(),
       onBomb: (x, y) => {
@@ -62,6 +68,7 @@ const game = {
     this.particles = new Particles();
     this.progress = createChallengeState();
     this.score = 0;
+    this.paused = false;
     this.updateHud();
   },
 
@@ -73,8 +80,11 @@ const game = {
     drawFrame(ctx, this.state, {
       particles: this.particles,
       ghost: this.tools.ghost,
+      grabbed: this.tools.grabbed,
+      mouse: this.tools.mouse ? { x: this.tools.mouse.position.x, y: this.tools.mouse.position.y } : null,
       fx: this.fx,
       time,
+      paused: this.paused,
     });
   },
 
@@ -96,7 +106,16 @@ const game = {
     toastsEl.appendChild(div);
     setTimeout(() => div.remove(), 3600);
   },
+
+  togglePause() {
+    this.paused = !this.paused;
+    document.getElementById('btn-pause').textContent = this.paused ? '▶ Resume' : '⏸ Pause';
+    return this.paused;
+  },
 };
+
+// Debug handle for headless playtests: read bodies, score and tool state.
+window.__tw = game;
 
 function buildToolbar() {
   const partsEl = document.getElementById('parts');
@@ -151,6 +170,10 @@ function buildToolbar() {
     const muted = sfx.toggleMute();
     document.getElementById('btn-sound').textContent = muted ? '🔇 Sound off' : '🔊 Sound on';
   };
+  document.getElementById('btn-pause').onclick = () => {
+    game.togglePause();
+    sfx.click();
+  };
   document.getElementById('btn-reset').onclick = () => {
     game.reset(seed);
     game.toast('Fresh yard — build something new');
@@ -177,8 +200,10 @@ function fireEvent(id) {
   }
   if (id === 'wreck') game.tools.wreckingBall(game.fx);
   else if (id === 'quake') game.tools.quake(game.fx);
-  else if (id === 'wind') game.tools.wind(game.fx);
-  else if (id === 'flip') game.tools.gravityFlip(game.fx);
+  else if (id === 'wind') {
+    game.tools.wind(game.fx);
+    sfx.whoosh();
+  } else if (id === 'flip') game.tools.gravityFlip(game.fx);
   sfx.click();
 }
 
@@ -210,7 +235,10 @@ function bindInput() {
     else if (e.key === 'f' || e.key === 'F') fireEvent('flip');
     else if (e.key === 'v' || e.key === 'V') fireEvent('wreck');
     else if (e.key === 'm' || e.key === 'M') document.getElementById('btn-sound').click();
-    else if (/^[1-7]$/.test(e.key)) {
+    else if (e.key === ' ' || e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      game.togglePause();
+    } else if (/^[1-7]$/.test(e.key)) {
       const tool = PART_TOOLS[Number(e.key) - 1];
       if (tool) selectTool(tool.id, document.querySelectorAll('#parts .tool')[Number(e.key)]);
     }
@@ -225,6 +253,11 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(100, now - (lastNow || now));
   lastNow = now;
+  if (game.paused) {
+    // Frozen world, live frame: the pause badge still draws.
+    game.render(now);
+    return;
+  }
   accumulator += dt;
   let steps = 0;
   while (accumulator >= STEP && steps < 4) {

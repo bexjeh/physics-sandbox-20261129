@@ -4,16 +4,19 @@
 // Placement uses the same factories the staged screenshots use, so a shot is
 // a real game. Dragging works through a Matter MouseConstraint that is only
 // attached while the grab tool is active, so a drag with a part tool draws
-// the part instead of shoving a body.
+// the part instead of shoving a body. The grabbed body is tracked (so the
+// renderer can highlight it and draw its tether), and detaching the grab
+// releases the constraint's body so it never snaps back on the next grab.
+// Hold Shift while drawing a beam to snap it to the 15° grid.
 
 import { WORLD } from './config.js';
 import { dynamicBodies, explode } from './engine.js';
 import {
-  makeBeam, makeBox, makeBall, makeWheel, makeTriangle, makePin, makeCart,
+  makeBeam, makeSnappedBeam, makeBox, makeBall, makeWheel, makeTriangle, makePin, makeCart,
   makeWreckingBall,
 } from './parts.js';
 
-const { Bodies, Body, Composite, Mouse, MouseConstraint } = window.Matter;
+const { Bodies, Body, Composite, Mouse, MouseConstraint, Query } = window.Matter;
 
 const PART_SIZE = { box: 46, ball: 24, wheel: 26, triangle: 30, cart: 0, pin: 42 };
 
@@ -26,7 +29,9 @@ export class ToolController {
     this.material = 'wood';
     this.angle = 0;
     this.dragStart = null;
+    this.dragSnapped = false;
     this.ghost = null;
+    this.grabbed = null;
     this.mouse = Mouse.create(canvas);
     // The canvas is drawn at its own pixel size, so the mouse maps 1:1.
     // (Setting pixelRatio to the device ratio is the classic trap: the
@@ -42,7 +47,9 @@ export class ToolController {
   setTool(id) {
     this.tool = id;
     this.dragStart = null;
+    this.dragSnapped = false;
     this.ghost = null;
+    this.grabbed = null;
     if (id === 'grab') this.attachGrab();
     else this.detachGrab();
   }
@@ -58,6 +65,9 @@ export class ToolController {
 
   detachGrab() {
     if (!this.mouseConstraint) return;
+    // Release whatever the constraint was holding, or the body snaps back
+    // to the old drag point the next time the grab tool attaches.
+    this.mouseConstraint.constraint.bodyB = null;
     Composite.remove(this.state.world, this.mouseConstraint);
   }
 
@@ -73,6 +83,12 @@ export class ToolController {
     };
   }
 
+  /** The topmost dynamic body under a point, or null. */
+  bodyAt(x, y) {
+    const hits = Query.point(dynamicBodies(this.state), { x, y });
+    return hits.length ? hits[hits.length - 1] : null;
+  }
+
   onPointerDown(event) {
     const pos = this.pointerPos(event);
     if (this.tool === 'bomb') {
@@ -83,9 +99,15 @@ export class ToolController {
       this.eraseAt(pos.x, pos.y);
       return;
     }
-    if (this.tool === 'grab') return; // the mouse constraint handles it
+    if (this.tool === 'grab') {
+      // Remember what the drag picked up; the mouse constraint does the
+      // moving, this is only so the renderer can highlight it.
+      this.grabbed = this.bodyAt(pos.x, pos.y);
+      return;
+    }
     if (this.tool === 'beam') {
       this.dragStart = pos;
+      this.dragSnapped = Boolean(event.shiftKey);
       this.ghost = { kind: 'beam', x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y };
       return;
     }
@@ -95,8 +117,10 @@ export class ToolController {
   onPointerMove(event) {
     const pos = this.pointerPos(event);
     if (this.dragStart && this.tool === 'beam') {
+      this.dragSnapped = Boolean(event.shiftKey);
       this.ghost = {
         kind: 'beam', x1: this.dragStart.x, y1: this.dragStart.y, x2: pos.x, y2: pos.y,
+        snapped: this.dragSnapped,
       };
       return;
     }
@@ -112,13 +136,17 @@ export class ToolController {
       const pos = this.pointerPos(event);
       const len = Math.hypot(pos.x - this.dragStart.x, pos.y - this.dragStart.y);
       if (len >= 24) {
-        const beam = makeBeam(this.dragStart.x, this.dragStart.y, pos.x, pos.y, this.material);
+        const beam = this.dragSnapped
+          ? makeSnappedBeam(this.dragStart.x, this.dragStart.y, pos.x, pos.y, this.material)
+          : makeBeam(this.dragStart.x, this.dragStart.y, pos.x, pos.y, this.material);
         Composite.add(this.state.world, beam);
         this.hooks.onPlace(beam);
       }
     }
     this.dragStart = null;
+    this.dragSnapped = false;
     this.ghost = null;
+    this.grabbed = null;
   }
 
   placePart(kind, x, y) {
@@ -226,6 +254,7 @@ export class ToolController {
 /** The bomb: a radial blast plus its sound and particles, via hooks. */
 export function detonate(state, fx, x, y) {
   explode(state, x, y, 280, 0.045);
+  state.bombTick = state.tick;
   fx.shake = 16;
   fx.bombAt = { x, y, at: performance.now() };
 }

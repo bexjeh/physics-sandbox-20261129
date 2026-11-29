@@ -25,6 +25,22 @@ export class Sfx {
     return this.muted;
   }
 
+  /** A short blip: one shared voice for clicks, with a pitch per use. */
+  blip(freq, dur, gainValue, type = 'square') {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    amp.gain.setValueAtTime(gainValue, ctx.currentTime);
+    amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.connect(amp).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + dur + 0.01);
+  }
+
   /** A low thud whose pitch and volume follow the impact strength. */
   thud(strength) {
     if (this.muted) return;
@@ -44,18 +60,12 @@ export class Sfx {
   }
 
   click() {
-    if (this.muted) return;
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.value = 660;
-    amp.gain.setValueAtTime(0.08, ctx.currentTime);
-    amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
-    osc.connect(amp).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.06);
+    this.blip(660, 0.05, 0.08);
+  }
+
+  /** A soft wooden pop when a part lands in the yard. */
+  pop() {
+    this.blip(340, 0.09, 0.16, 'triangle');
   }
 
   /** Two-note chime when a challenge completes. */
@@ -76,6 +86,31 @@ export class Sfx {
       osc.start(t);
       osc.stop(t + 0.55);
     });
+  }
+
+  /** A rising noise sweep for the wind gust. */
+  whoosh() {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const len = Math.floor(ctx.sampleRate * 0.7);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      const t = i / len;
+      data[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * 0.6;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(300, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(1400, ctx.currentTime + 0.6);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.25, ctx.currentTime);
+    amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+    noise.connect(filter).connect(amp).connect(ctx.destination);
+    noise.start();
   }
 
   /** The bomb: a noise burst through a low-pass filter plus a deep sine. */

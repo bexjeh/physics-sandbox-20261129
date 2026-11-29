@@ -1,13 +1,15 @@
 // Tumbleworks — the physics world: a fixed-step Matter.js engine, a seeded
 // starter yard, and the helpers the tools and challenges share.
 //
-// Determinism: one fixed step (1000/60), an accumulator capped at 4 steps, and
-// every random draw through Matter.Common.random() under a seed set here, so
-// the same seed and the same drops always land on the same coordinates.
+// Determinism: one fixed step (1000/60), an accumulator capped at 4 steps,
+// and every random draw through Matter.Common.random() under a seed set here,
+// so the same seed and the same drops always land on the same coordinates.
+// The yard is fenced by three invisible walls (left, right, ceiling) plus the
+// ground, so no body can ever be flung out of the world and lost.
 
 import { MATERIALS, WORLD } from './config.js';
 
-const { Engine, Bodies, Body, Composite, Constraint, Events } = window.Matter;
+const { Engine, Bodies, Body, Composite, Events } = window.Matter;
 
 export const STEP = WORLD.stepMs;
 
@@ -19,6 +21,7 @@ export function createWorld(seed) {
   engine.velocityIterations = 6;
   engine.constraintIterations = 3;
   window.Matter.Common._seed = seed;
+  engine.timing.timestamp = 0;
 
   const world = engine.world;
   const statics = {};
@@ -26,6 +29,20 @@ export function createWorld(seed) {
   // Ground: a dirt slab with a grass top, spanning the whole width.
   statics.ground = Bodies.rectangle(WORLD.width / 2, WORLD.groundTop + 40, WORLD.width, 80, {
     isStatic: true, friction: 0.9, label: 'ground', render: { material: 'grass' },
+  });
+  // Invisible fence: nothing leaves the yard sideways or out the top.
+  // The walls sit just outside the visible frame and are never drawn.
+  // They are 400px thick: a fast body that penetrates a thin wall can be
+  // pushed out the far side by the solver, but nothing in this game moves
+  // fast enough to cross 400px in one step.
+  statics.wallLeft = Bodies.rectangle(WORLD.wallLeft - 200, WORLD.height / 2, 400, WORLD.height + 800, {
+    isStatic: true, friction: 0.1, label: 'wall', render: { material: 'none' },
+  });
+  statics.wallRight = Bodies.rectangle(WORLD.wallRight + 200, WORLD.height / 2, 400, WORLD.height + 800, {
+    isStatic: true, friction: 0.1, label: 'wall', render: { material: 'none' },
+  });
+  statics.ceiling = Bodies.rectangle(WORLD.width / 2, WORLD.ceiling - 200, WORLD.width + 800, 400, {
+    isStatic: true, friction: 0.1, label: 'wall', render: { material: 'none' },
   });
   // Left and right ledges with a gap between them (the bridge challenge).
   statics.ledgeLeft = Bodies.rectangle(300, 420, 380, 24, {
@@ -59,17 +76,21 @@ export function createWorld(seed) {
   });
   statics.flagStart = { x: statics.flag.position.x, y: statics.flag.position.y };
 
-  // Five dominoes standing on the ground, left of centre.
+  // Five dominoes standing on the ground, left of centre. Tall and thin
+  // (12x84) and close together (32px) so tipping the first one really does
+  // run the whole row — short, wide-spaced dominoes just lean on each other
+  // and stall.
   statics.dominoes = [];
   for (let i = 0; i < 5; i += 1) {
-    const domino = Bodies.rectangle(520 + i * 42, WORLD.groundTop - 34, 14, 68, {
+    const domino = Bodies.rectangle(520 + i * 32, WORLD.groundTop - 42, 12, 84, {
       friction: 0.5, label: 'domino', render: { material: 'wood' },
     });
     statics.dominoes.push(domino);
   }
 
   Composite.add(world, [
-    statics.ground, statics.ledgeLeft, statics.ledgeRight, statics.ramp, statics.goal,
+    statics.ground, statics.wallLeft, statics.wallRight, statics.ceiling,
+    statics.ledgeLeft, statics.ledgeRight, statics.ramp, statics.goal,
     ...statics.castle, statics.flag, ...statics.dominoes,
   ]);
 
@@ -77,6 +98,8 @@ export function createWorld(seed) {
     engine, world, statics,
     ballInGoal: false,
     impacts: [],
+    tick: 0,
+    bombTick: -1,
   };
 
   // Collision notes: hard hits become particles and thuds; a ball crossing
@@ -107,6 +130,7 @@ export function createWorld(seed) {
 /** Step the world once by the fixed step. */
 export function stepWorld(state) {
   Engine.update(state.engine, STEP);
+  state.tick += 1;
 }
 
 /** All non-static bodies currently in the world. */
@@ -119,6 +143,9 @@ export function clearPlayerBodies(state) {
   const keep = new Set();
   const { statics } = state;
   keep.add(statics.ground);
+  keep.add(statics.wallLeft);
+  keep.add(statics.wallRight);
+  keep.add(statics.ceiling);
   keep.add(statics.ledgeLeft);
   keep.add(statics.ledgeRight);
   keep.add(statics.ramp);
@@ -130,9 +157,14 @@ export function clearPlayerBodies(state) {
     if (!keep.has(body) && !body.isStatic) Composite.remove(state.world, body);
   }
   for (const c of Composite.allConstraints(state.world)) {
+    // The grab tool's mouse constraint stays: it belongs to the tool, not
+    // to the player's construction, and removing it would silently break
+    // grabbing until the tool is switched away and back.
+    if (c.label === 'Mouse Constraint') continue;
     Composite.remove(state.world, c);
   }
   state.ballInGoal = false;
+  state.bombTick = -1;
 }
 
 /** A body's material name, from its render record. */
